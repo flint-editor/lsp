@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -92,7 +93,7 @@ func TestRowsNameTheProcessAndLog(t *testing.T) {
 func TestServerLogPath(t *testing.T) {
 	a := serverLogPath("/st", "/p/one", "/usr/bin/gopls", "Go")
 	b := serverLogPath("/st", "/p/two", "/usr/bin/gopls", "Go")
-	if a == b || !strings.HasPrefix(a, "/st/logs/gopls-go-") || !strings.HasSuffix(a, ".log") {
+	if a == b || !strings.HasPrefix(a, filepath.Join("/st", "logs", "gopls-go-")) || !strings.HasSuffix(a, ".log") {
 		t.Fatalf("%s %s", a, b)
 	}
 }

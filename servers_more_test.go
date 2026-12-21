@@ -157,7 +157,8 @@ func TestUnpack(t *testing.T) {
 	if err := unpack(one.Bytes(), "srv-aarch64.gz", dir, "srv"); err != nil {
 		t.Fatal(err)
 	}
-	if st, err := os.Stat(filepath.Join(dir, "srv")); err != nil || st.Mode()&0100 == 0 {
+	// Windows has no executable bit
+	if st, err := os.Stat(filepath.Join(dir, "srv")); err != nil || (runtime.GOOS != "windows" && st.Mode()&0100 == 0) {
 		t.Fatalf("gz: %v %v", st, err)
 	}
 	if err := unpack(nil, "x.tar.xz", dir, "srv"); err == nil {
