@@ -1,0 +1,59 @@
+# A tag vX.Y.Z (equal to version in extension.ini) builds the extension for every target its
+# manifest names and publishes what flint's Install from GitHub takes (extension protocol v1,
+# section 11): NAME-TARGET.tar.gz, the extension folder's contents at its top level, and
+# sha256sums.txt covering them. The archives are attested (actions/attest-build-provenance), which
+# the flint-editor/extensions index checks.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: Tests
+        run: go vet ./... && go test ./...
+      - name: The tag is the manifest's version
+        run: |
+          v=$(sed -n 's/^version *= *//p' extension.ini | head -1)
+          if [ "${GITHUB_REF_NAME#v}" != "$v" ]; then
+            echo "::error::tag $GITHUB_REF_NAME is not extension.ini's version $v"; exit 1
+          fi
+      - name: Build and pack
+        run: |
+          set -e
+          name=$(sed -n 's/^name *= *//p' extension.ini | head -1)
+          mkdir -p dist
+          for t in linux-x86_64:linux:amd64 macos-arm64:darwin:arm64 windows-x64:windows:amd64; do
+            target=${t%%:*}; rest=${t#*:}; goos=${rest%%:*}; goarch=${rest#*:}
+            # only the targets the manifest names a program for
+            prog=$(sed -n "s/^run\.$target *= *//p" extension.ini | head -1)
+            if [ -z "$prog" ]; then echo "no run.$target in extension.ini: skipped"; continue; fi
+            stage=$(mktemp -d)
+            # the extension's files (tests/layout.sh: all but the source, tests and build files),
+            # then the program where run.TARGET says
+            sh tests/layout.sh "$stage"
+            mkdir -p "$stage/$(dirname "$prog")"
+            CGO_ENABLED=0 GOOS=$goos GOARCH=$goarch go build -trimpath -ldflags=-s -o "$stage/$prog" .
+            chmod +x "$stage/$prog"
+            tar -czf "dist/$name-$target.tar.gz" -C "$stage" .
+          done
+          (cd dist && sha256sum *.tar.gz > sha256sums.txt)
+          cat dist/sha256sums.txt
+      - uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --title "$GITHUB_REF_NAME" \
+            --notes "Install it in flint: the extensions button in the title bar, then Install from GitHub…, then ${GITHUB_REPOSITORY}. Installed copies update by themselves once the flint-editor/extensions index lists this version."

@@ -1,0 +1,9 @@
+clangd off lang=C name=clangd version=- latest=- source=lsp.ini path=- error=-
+gopls running lang=Go name=gopls version=v0.1.0 latest=v0.25.0 source=golang.org/x/tools/gopls · go install path=WORK/bin/gopls error=- pid=PID log=WORK/state/flint/extensions/flint-editor--lsp/logs/gopls-go-HASH.log types=-
+no-such-python-server missing lang=Python name=no-such-python-server version=- latest=2.0.0 source=no-such-python-server · npm · lsp.ini path=- error=no-such-python-server is not on the PATH
+clangd off lang=C name=clangd version=- latest=- source=lsp.ini path=- error=-
+gopls off lang=Go name=gopls version=- latest=- source=lsp.ini path=- error=-
+no-such-python-server missing lang=Python name=no-such-python-server version=- latest=2.0.0 source=no-such-python-server · npm · lsp.ini path=- error=no-such-python-server is not on the PATH
+clangd off lang=C name=clangd version=- latest=- source=lsp.ini path=- error=-
+gopls running lang=Go name=gopls version=v0.1.0 latest=v0.25.0 source=golang.org/x/tools/gopls · go install path=WORK/bin/gopls error=- pid=PID log=WORK/state/flint/extensions/flint-editor--lsp/logs/gopls-go-HASH.log types=-
+no-such-python-server missing lang=Python name=no-such-python-server version=- latest=2.0.0 source=no-such-python-server · npm · lsp.ini path=- error=no-such-python-server is not on the PATH

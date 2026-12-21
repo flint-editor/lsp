@@ -1,0 +1,13 @@
+# the Language Servers page's list (feature lsp-servers): Go's fake gopls running, Python's server
+# missing (lsp.ini names a program that is not installed), C turned off
+wait 100
+open proj/main.go
+wait-ext lsp running
+wait 1500
+print-lsp-servers
+lsp-action disable gopls
+wait 1500
+print-lsp-servers
+lsp-action enable gopls
+wait 2000
+print-lsp-servers

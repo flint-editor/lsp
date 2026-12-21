@@ -1,0 +1,35 @@
+# Vet, test and build on the three systems flint runs on, then the protocol's conformance checker
+# (flint-editor/extension-protocol, conformance/ext) on Linux. The checker is informational: this
+# extension uses manifest keys newer than the published checker knows.
+name: ci
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -o bin/ .
+  conformance:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+      - name: Conformance checker
+        run: sh tests/check.sh
