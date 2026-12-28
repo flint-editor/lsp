@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -25,7 +26,7 @@ func TestInstallsMoveToFlintsHomeOnce(t *testing.T) {
 	if err != nil || !strings.HasPrefix(string(data), "#!"+filepath.Join(root, "thing", "1.0", "venv", "bin", "python")+"\n") {
 		t.Fatalf("%v %q", err, data)
 	}
-	if st, _ := os.Stat(now); st.Mode().Perm() != 0755 {
+	if st, _ := os.Stat(now); runtime.GOOS != "windows" && st.Mode().Perm() != 0755 {
 		t.Fatal("not a program any more")
 	}
 	if rec, _ := os.ReadFile(record); string(rec) != "thing = "+now+"\n" {
