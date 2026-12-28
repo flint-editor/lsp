@@ -237,7 +237,7 @@ The page's actions arrive as `0 lsp-action ACTION ID`, and each change is a line
   the others keep running.
 - **Restart**: the row's languages only.
 - **Use** (a found server): `LANGUAGE = COMMAND`.
-- **Update / Install**: the package's newest version into `$FLINT_STATE/servers/NAME/VERSION`, then
+- **Update / Install**: the package's newest version into `~/.flint/servers/NAME/VERSION` (flint's home's folder of servers, `$FLINT_SERVERS`, shared by every project; what an earlier version put in `$FLINT_STATE/servers` moves there once, and `lsp.ini`'s paths with it), then
   `LANGUAGE = that program` with the row's arguments. GitHub releases are downloaded and unpacked
   here (zip, tar.gz and single .gz files; .xz is not supported yet); `go install`, `cargo install`,
   `npm install` and a Python venv with pip do the others, which is why the run list names `npm`

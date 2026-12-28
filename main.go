@@ -142,6 +142,7 @@ func (l *lsp) Ready(ext *flintext.Ext, project string) {
 	l.ext = ext
 	l.project = project
 	l.state = os.Getenv("FLINT_STATE")
+	moveToShared(l.state)
 	l.docs = map[flintext.Doc]*document{}
 	l.byPath = map[string]*document{}
 	l.servers = map[string]*server{}
