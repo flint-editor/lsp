@@ -118,6 +118,8 @@ func (l *lsp) Hover(ext *flintext.Ext, req flintext.HoverRequest) *flintext.Hove
 	if h.Range != nil {
 		out.Range = flintRange(text, *h.Range)
 	}
+	// hover-links: the names in its code that open another card
+	out.Text = l.hoverLinked(ctx, s, fileURI(d.path), lspPos(text, byteOffset(text, req.At)), out.Text)
 	return out
 }
 
