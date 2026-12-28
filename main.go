@@ -112,7 +112,6 @@ type lsp struct {
 	setupView                      flintext.View
 	setupMu                        sync.Mutex
 	setupLang                      string
-	setupNotes                     map[int64]string
 	diags                          map[string]*keptDiagnostics // the server's diagnostics by path (diagnostics.go)
 	scopeWake                      chan struct{}               // provider scope (scope.go)
 	found                          map[string]bool
@@ -259,7 +258,6 @@ func (l *lsp) serverFor(lang string) *server {
 		l.publishStatusLocked(filepath.Base(argv[0]) + " not installed")
 		l.statusMu.Unlock()
 		l.servers[lang] = nil
-		l.missingServer(lang, argv[0])
 		return nil
 	}
 	s := newServer(l, lang, argv)
