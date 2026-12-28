@@ -170,41 +170,6 @@ func projectSetup(lang string) string {
 	}
 }
 
-// Called with l.mu held. A failed lookup is cached by serverFor, so this notice appears once
-// per language until the user retries. It never opens a view while the user is typing.
-func (l *lsp) missingServer(lang, program string) {
-	if !l.has(flintext.FeatureNotify) || !l.has(flintext.FeatureViewDoc) || !l.has(flintext.FeatureViewTree) {
-		return
-	}
-	go func() {
-		id, err := l.ext.Notify(flintext.SeverityInfo, flintext.NewNote(lang+" language server is missing").
-			Detail(filepath.Base(program)+" was not found. Install it to enable language features.").
-			Button("Install instructions"))
-		if err != nil {
-			l.ext.Logf("installation notice: %v", err)
-			return
-		}
-		l.mu.Lock()
-		if l.setupNotes == nil {
-			l.setupNotes = map[int64]string{}
-		}
-		l.setupNotes[id] = lang
-		l.mu.Unlock()
-	}()
-}
-
-func (l *lsp) NoteEvent(ext *flintext.Ext, ev flintext.NoteEvent) {
-	l.mu.Lock()
-	lang := l.setupNotes[ev.Note]
-	if ev.Closed || ev.Pressed != 0 {
-		delete(l.setupNotes, ev.Note)
-	}
-	l.mu.Unlock()
-	if lang != "" && ev.Pressed == 1 {
-		go l.showSetup(0, lang, false)
-	}
-}
-
 func (l *lsp) showSetup(doc flintext.Doc, lang string, choose bool) {
 	l.mu.Lock()
 	if lang == "" && !choose {
