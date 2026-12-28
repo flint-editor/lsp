@@ -101,7 +101,7 @@ func installedHere(state, path string) string {
 	if state == "" {
 		return ""
 	}
-	rel, err := filepath.Rel(filepath.Join(state, "servers"), path)
+	rel, err := filepath.Rel(installRoot(state), path)
 	if err != nil || strings.HasPrefix(rel, "..") {
 		return ""
 	}

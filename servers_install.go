@@ -114,7 +114,7 @@ func planInstall(state string, pkg *masonPackage, program string) (*installPlan,
 		return nil, fmt.Errorf("%s does not install %s", pkg.Name, program)
 	}
 	pl := &installPlan{pkg: pkg, program: program, version: p.version, cutoff: time.Now().Add(-releaseDelay)}
-	pl.dir = filepath.Join(state, "servers", pkg.Name, strings.ReplaceAll(p.version, "/", "_"))
+	pl.dir = filepath.Join(installRoot(state), pkg.Name, strings.ReplaceAll(p.version, "/", "_"))
 	if p.qualifiers != "" && p.kind != "github" {
 		return nil, fmt.Errorf("%s: installs from %s are not supported", pkg.Name, p.qualifiers)
 	}
