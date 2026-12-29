@@ -172,6 +172,9 @@ func (l *lsp) Event(ext *flintext.Ext, ev flintext.Event) {
 	if l.folderEvent(ev) {
 		return
 	}
+	if l.hoverFollowEvent(ev) {
+		return
+	}
 	l.workspaceWatchEvent(ev)
 	l.documentEvent(ev)
 	l.fileOpEvent(ev)
@@ -828,7 +831,9 @@ func main() {
 		flintext.FeatureFoldingRanges, flintext.FeatureSemanticTokens, flintext.FeatureInlayHints, flintext.FeatureCodeLens,
 		flintext.FeatureHighlights, flintext.FeatureColors, flintext.FeatureInlineComplete,
 		// the list of servers for flint's Language Servers page (servers_page.go)
-		featureLspServers, featureLspProcesses, flintext.FeatureProgress}
+		featureLspServers, featureLspProcesses, flintext.FeatureProgress,
+		// the hover card's names that open another card (hoverlinks.go)
+		featureHoverLinks}
 	l := &lsp{}
 	err := flintext.RunWith(features, l)
 	l.shutdown()
