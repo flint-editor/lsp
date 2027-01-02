@@ -337,7 +337,8 @@ func TestCatalog(t *testing.T) {
 	 {"name":"gopls","categories":["LSP"],"languages":["Go"],"source":{"id":"pkg:golang/golang.org/x/tools/gopls@v0.25.0"},"bin":{"gopls":"golang:gopls"}},
 	 {"name":"basedpyright","categories":["LSP"],"languages":["Python"],"source":{"id":"pkg:pypi/basedpyright@1.30.0"},"bin":{"basedpyright":"pypi:basedpyright","basedpyright-langserver":"pypi:basedpyright-langserver"}},
 	 {"name":"marksman","categories":["LSP"],"languages":["Markdown"],"source":{"id":"pkg:github/artempyanykh/marksman@2026-02-08"},"bin":{"marksman":"x"}},
-	 {"name":"pylyzer","categories":["LSP"],"languages":["Python"],"source":{"id":"pkg:cargo/pylyzer@0.0.80"},"bin":{"pylyzer":"cargo:pylyzer"}},
+	 {"name":"nosuchls","categories":["LSP"],"languages":["Python"],"source":{"id":"pkg:npm/nosuchls@0.0.80"},"bin":{"nosuchls":"npm:nosuchls"}},
+	 {"name":"tsc","categories":["LSP"],"languages":["TypeScript","JavaScript"],"source":{"id":"pkg:npm/typescript@7.1.2"},"bin":{"tsc":"npm:tsc"}},
 	 {"name":"prettier","categories":["Formatter"],"languages":["Go"],"source":{"id":"pkg:npm/prettier@3.0.0"},"bin":{"prettier":"npm:prettier"}}]`), &pkgs)
 	got := buildCatalog(t.TempDir(), pkgs, map[string]bool{"gopls": true})
 	var lines []string
@@ -347,7 +348,8 @@ func TestCatalog(t *testing.T) {
 	want := []string{
 		"basedpyright available Python ",
 		"gopls installed Go ",
-		"pylyzer unsupported Python flint would not let the extension start pylyzer",
+		"nosuchls unsupported Python flint does not know how to start nosuchls yet",
+		"tsc available JavaScript, TypeScript ",
 	}
 	if strings.Join(lines, "|") != strings.Join(want, "|") {
 		t.Fatalf("%q", lines)
@@ -360,6 +362,11 @@ func TestCatalog(t *testing.T) {
 	l.reg.set(pkgs, time.Now())
 	m, ok := l.catalogMeta("basedpyright")
 	if !ok || m.program != "basedpyright-langserver" || strings.Join(m.argv, " ") != "basedpyright-langserver --stdio" || m.pkgName != "basedpyright" {
+		t.Fatalf("%+v %v", m, ok)
+	}
+	// a server that is neither a default nor an alternative starts as servers_commands.go says
+	m, ok = l.catalogMeta("tsc")
+	if !ok || strings.Join(m.argv, " ") != "tsc --lsp --stdio" || strings.Join(m.langs, ",") != "JavaScript,TypeScript" {
 		t.Fatalf("%+v %v", m, ok)
 	}
 }

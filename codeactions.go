@@ -96,8 +96,13 @@ func (l *lsp) actionContext(req flintext.CodeActionsRequest, path string, start,
 	return ctx
 }
 
-// CodeActions answers code-actions (feature code-actions)
+// CodeActions answers code-actions (feature code-actions): the language's own server's, then those
+// of the servers beside it (extras.go)
 func (l *lsp) CodeActions(ext *flintext.Ext, req flintext.CodeActionsRequest) []flintext.Action {
+	return l.addExtraActions(req, l.ownCodeActions(ext, req))
+}
+
+func (l *lsp) ownCodeActions(ext *flintext.Ext, req flintext.CodeActionsRequest) []flintext.Action {
 	d, text, s := l.current(req.Doc, req.Version)
 	if d == nil || !ready(s) {
 		return nil
@@ -221,6 +226,9 @@ func (l *lsp) ResolveCodeAction(ext *flintext.Ext, req flintext.CodeActionResolv
 	a, ok := l.keptAction(req.Data)
 	if !ok || a.Doc != req.Doc {
 		return flintext.ResolvedAction{}, errors.New("This code action is no longer available")
+	}
+	if a.Extra != nil {
+		return l.resolveExtraAction(req, a)
 	}
 	if a.Resolve == nil {
 		if a.Edit != nil {

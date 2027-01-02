@@ -74,11 +74,7 @@ func (l *lsp) folderEvent(ev flintext.Event) bool {
 	l.mu.Lock()
 	l.folders, l.foldersKnown = next, true
 	var running []*server
-	for _, s := range l.servers {
-		if s != nil {
-			running = append(running, s)
-		}
-	}
+	running = append(running, l.everyServerLocked()...)
 	l.mu.Unlock()
 	for _, s := range running {
 		s.syncFolders()

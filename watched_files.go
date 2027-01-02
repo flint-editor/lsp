@@ -196,11 +196,7 @@ func (w *workspaceWatcher) reconcileLocked() error {
 	w.l.mu.Lock()
 	active := w.l.watcher == w && !w.l.stopping
 	var servers []*server
-	for _, s := range w.l.servers {
-		if s != nil {
-			servers = append(servers, s)
-		}
-	}
+	servers = append(servers, w.l.everyServerLocked()...)
 	w.l.mu.Unlock()
 	if !active || w.closed() {
 		return errors.New("watch runtime retired")

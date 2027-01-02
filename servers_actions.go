@@ -40,6 +40,8 @@ type rowMeta struct {
 	found      bool
 	configured bool
 	pkgName    string // a catalog entry: the registry package to install
+	extra      bool   // it runs beside the languages' own servers (extras.go)
+	note       string // why an extra is not started
 }
 
 const ignoredFile = "lsp-ignored"
@@ -129,6 +131,9 @@ func (l *lsp) serverAction(action, id string) {
 		return
 	}
 	name := m.program
+	if m.extra && l.extraAction(action, m) {
+		return
+	}
 	switch action {
 	case "disable":
 		set := map[string]string{}
@@ -274,8 +279,9 @@ func (l *lsp) restartLangs(langs []string) {
 	for _, lang := range langs {
 		want[lang] = true
 	}
+	extraCommands, _ := readExtras(filepath.Join(l.state, "lsp.ini"))
 	l.mu.Lock()
-	l.config = commands
+	l.config, l.extraConfig = commands, extraCommands
 	var old []*server
 	for lang, s := range l.servers {
 		if !want[lang] {
@@ -287,6 +293,7 @@ func (l *lsp) restartLangs(langs []string) {
 		}
 		delete(l.servers, lang)
 	}
+	old = append(old, l.takeExtrasLocked(want)...)
 	var docs []*document
 	for _, d := range l.docs {
 		if want[d.lang] {
@@ -361,6 +368,16 @@ func (l *lsp) installFor(m rowMeta) {
 		argv = append(argv, m.argv[1:]...)
 	} else if d := defaultArgs(m.langs, prog); d != nil {
 		argv = append(argv, d...)
+	}
+	if m.extra {
+		// a linter's server: it runs beside the languages' own servers and replaces none
+		if err := editExtras(filepath.Join(l.state, "lsp.ini"), m.langs, prog, argv); err != nil {
+			l.configError(err)
+			return
+		}
+		l.restartLangs(m.langs)
+		l.ext.Toast(fmt.Sprintf("%s %s installed: it adds its problems beside the server for %s. If %s is also in use on the Formatters & Linters page, turn one of the two off", prog, pl.version, strings.Join(m.langs, ", "), linterTool(prog)))
+		return
 	}
 	set := map[string]string{}
 	for _, lang := range m.langs {

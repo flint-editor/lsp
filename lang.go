@@ -319,6 +319,7 @@ type actionData struct {
 	Edit    *flintext.WorkspaceEdit `json:"-"`
 	Ref     *flintext.CommandRef    `json:"-"`
 	Queries []*documentQuery        `json:"-"`
+	Extra   *server                 `json:"-"` // the server beside the language's own that gave it (extras.go)
 }
 
 func (l *lsp) Actions(ext *flintext.Ext, req flintext.ActionsRequest) []flintext.CodeAction {
