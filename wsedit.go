@@ -483,8 +483,8 @@ func (l *lsp) notifyFileOps(ops []fileOp) {
 	}
 	l.mu.Lock()
 	var servers []*server
-	for _, s := range l.servers {
-		if s != nil && s.ready.Load() {
+	for _, s := range l.everyServerLocked() {
+		if s.ready.Load() {
 			servers = append(servers, s)
 		}
 	}

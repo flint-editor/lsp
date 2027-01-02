@@ -319,6 +319,43 @@ There are at most 256 registrations and 1 MiB of registration options per server
 registration suppresses queued queries before the removal acknowledgement; requests already
 written can finish. An independent static capability remains active.
 
+## Linters beside a language's server
+
+A language has one server of its own, which answers hover, completion, navigation, rename and
+formatting. `lsp.ini`'s `[extra]` names more servers that run beside it and add only their
+problems and the fixes for them: linters with a language-server mode.
+
+```ini
+[extra]
+TypeScript = oxlint --lsp
+JavaScript = oxlint --lsp
+TypeScript = biome lsp-proxy
+```
+
+A line per server, the command written as in `[servers]`; `off` before the command keeps the line
+and does not start it. The Language Servers page writes these lines: installing oxlint, biome,
+eslint's server, rubocop, tflint, golangci-lint-langserver, harper-ls and the others
+`servers_commands.go` lists as `besideServers` adds them here instead of replacing the language's
+server, and their rows say "beside the language's server".
+
+Nothing is listed twice:
+
+- **Problems** are one per range. The language's own server's stay as they are; an extra's problem
+  on a range the language's server already reports is left out, and of two extras on one range
+  the more severe stays. When the language's server stops reporting a range, the extra's shows.
+- **Fixes** from the extras follow the language's own in the list; one with a title already
+  there is left out. Only fixes that edit the document are taken (not server commands or edits to
+  other files).
+- **Hover, completion, navigation, rename and formatting** are never asked of an extra.
+
+An extra is sent each open document whole (`didOpen`, then `didChange` with the full text, and
+`didSave`), and reports on open documents only.
+
+One thing is not prevented: a linter that is also in use on the Formatters & Linters page
+(`flint-editor/format`) reports twice, once from each extension, because flint's sandbox keeps
+one extension from reading another's settings. Use a linter in one of the two places. (The check
+is written, `lintersInUse` in `extras.go`, and takes effect once an extension may read that file.)
+
 ## Server reliability
 
 Requests have deadlines. Completion and language features use deadlines shorter than the

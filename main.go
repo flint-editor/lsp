@@ -79,7 +79,8 @@ type document struct {
 	syncChange    int
 	fetching      bool
 	awaiting      *server
-	presWaiting   int // presentation requests waiting for its first synchronization (present.go)
+	extraSave     bool // saved since the servers beside the language's own last heard (extras.go)
+	presWaiting   int  // presentation requests waiting for its first synchronization (present.go)
 	pendingSave   bool
 	saveVersion   int64
 }
@@ -119,7 +120,10 @@ type lsp struct {
 	actionsMu                      sync.Mutex // code actions waiting to be chosen (codeactions.go)
 	actionSerial                   uint64
 	actionSets                     map[uint64][]actionData
-	diagOwner                      map[string]*server // which server's set flint has for a file (diagnostics.go)
+	diagParts                      map[string]map[*server][]json.RawMessage // what each server published for a file (diagnostics.go)
+	extras                         map[string][]*server                     // the servers beside a language's own (extras.go)
+	extraConfig                    map[string][][]string                    // lsp.ini's [extra]: their commands by language
+	extraSkipped                   map[string]string                        // why one was not started, by language and program
 	diagMu                         sync.Mutex
 	diagJobs                       []diagnosticsJob
 	diagRunning                    bool
@@ -154,6 +158,7 @@ func (l *lsp) Ready(ext *flintext.Ext, project string) {
 		l.config = map[string][]string{}
 		l.configError(err)
 	}
+	l.extraConfig, _ = readExtras(filepath.Join(l.state, "lsp.ini"))
 	l.startWorkspaceWatcher()
 	l.settings, err = readSettings(filepath.Join(l.state, "settings.json"))
 	if err != nil {
@@ -205,8 +210,9 @@ func (l *lsp) Run(ext *flintext.Ext, command string, doc flintext.Doc) {
 			l.configError(err)
 			return
 		}
+		extraCommands, _ := readExtras(filepath.Join(l.state, "lsp.ini"))
 		l.mu.Lock()
-		l.config, l.settings = commands, settings
+		l.config, l.settings, l.extraConfig = commands, settings, extraCommands
 		l.configGeneration++
 		var oldServers []*server
 		for lang, s := range l.servers {
@@ -216,6 +222,7 @@ func (l *lsp) Run(ext *flintext.Ext, command string, doc flintext.Doc) {
 			}
 			delete(l.servers, lang)
 		}
+		oldServers = append(oldServers, l.takeExtrasLocked(nil)...)
 		docs := make([]*document, 0, len(l.docs))
 		for _, d := range l.docs {
 			d.server = nil
@@ -319,6 +326,9 @@ type server struct {
 	logMu               sync.Mutex
 	logPath             string   // its error output and messages (servers_log.go), "" before it started
 	logFile             *os.File // the extension's handle on it, nil once the server is gone
+	extra               bool     // it runs beside the language's own server (extras.go)
+	xmu                 sync.Mutex
+	xdocs               map[*document]*extraDoc // the documents it has open, when extra
 }
 
 type location struct {
@@ -474,6 +484,8 @@ func (s *server) read(br *bufio.Reader) {
 					s.l.ext.Logf("%s: %s", s.name(), message.Message)
 				}
 			}
+		case msg.Method == "$/progress" && s.extra:
+			// the status bar is the language's own server's
 		case msg.Method == "$/progress":
 			if !s.feedProgress(msg.Params) {
 				s.progress(msg.Params)
@@ -853,6 +865,9 @@ func (l *lsp) shutdown() {
 		if s != nil {
 			old = append(old, s)
 		}
+	}
+	for _, list := range l.extras {
+		old = append(old, list...)
 	}
 	l.mu.Unlock()
 	for _, s := range old {

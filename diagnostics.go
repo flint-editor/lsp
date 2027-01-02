@@ -10,6 +10,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 	"sync/atomic"
@@ -21,8 +22,105 @@ import (
 // keptDiagnostics are a file's diagnostics as the server published them, each with its id: unique
 // in the set and never reused, so an id flint names from an older set is simply not found
 type keptDiagnostics struct {
-	raw []json.RawMessage
-	ids []string
+	raw  []json.RawMessage
+	ids  []string
+	from []*server // the server each came from, nil when not known (extras.go)
+}
+
+// ofExtra says whether the i-th came from a server that runs beside the language's own
+func (k *keptDiagnostics) ofExtra(i int) bool {
+	return i < len(k.from) && k.from[i] != nil && k.from[i].extra
+}
+
+// mergeDiagnostics is a file's set from what each server published for it: the language's own
+// server's as they are, then those of the servers beside it (extras.go), one per range. A range
+// the language's server already reports on is left to it, and of two extras on one range the more
+// severe stays (the first, when they are equal), so nothing is listed twice.
+func mergeDiagnostics(parts map[*server][]json.RawMessage) *keptDiagnostics {
+	var raw []json.RawMessage
+	var from []*server
+	taken := map[lspRange]bool{}
+	var extras []*server
+	for s, part := range parts {
+		if s != nil && s.extra {
+			extras = append(extras, s)
+			continue
+		}
+		for _, r := range part {
+			var x struct {
+				Range lspRange `json:"range"`
+			}
+			if json.Unmarshal(r, &x) == nil {
+				taken[x.Range] = true
+			}
+			raw, from = append(raw, r), append(from, s)
+		}
+	}
+	sort.Slice(extras, func(i, j int) bool { return strings.Join(extras[i].argv, " ") < strings.Join(extras[j].argv, " ") })
+	type candidate struct {
+		raw      json.RawMessage
+		s        *server
+		rng      lspRange
+		severity int
+	}
+	var list []candidate
+	best := map[lspRange]int{}
+	for _, s := range extras {
+		for _, r := range parts[s] {
+			var x struct {
+				Range    lspRange `json:"range"`
+				Severity int      `json:"severity"`
+			}
+			if json.Unmarshal(r, &x) != nil || taken[x.Range] {
+				continue
+			}
+			if x.Severity == 0 {
+				x.Severity = 1
+			}
+			if i, ok := best[x.Range]; !ok || x.Severity < list[i].severity {
+				best[x.Range] = len(list)
+			}
+			list = append(list, candidate{r, s, x.Range, x.Severity})
+		}
+	}
+	for i, c := range list {
+		if best[c.rng] == i {
+			raw, from = append(raw, c.raw), append(from, c.s)
+		}
+	}
+	k := keepDiagnostics(raw)
+	k.from = from
+	return k
+}
+
+// keepPartLocked takes what a server published for a file and returns the file's merged set.
+// Called with l.mu held.
+func (l *lsp) keepPartLocked(s *server, path string, raw []json.RawMessage) *keptDiagnostics {
+	if l.diagParts == nil {
+		l.diagParts = map[string]map[*server][]json.RawMessage{}
+	}
+	parts := l.diagParts[path]
+	if parts == nil {
+		parts = map[*server][]json.RawMessage{}
+		l.diagParts[path] = parts
+	}
+	parts[s] = raw
+	kept := mergeDiagnostics(parts)
+	if l.diags == nil {
+		l.diags = map[string]*keptDiagnostics{}
+	}
+	l.diags[path] = kept
+	return kept
+}
+
+// jobLocked is the job that gives flint a file's set: for the open document at its text's version,
+// else for the file on disk. Called with l.mu held.
+func (l *lsp) jobLocked(s *server, path string, kept *keptDiagnostics) diagnosticsJob {
+	job := diagnosticsJob{server: s, path: path, kept: kept}
+	if d := l.byPath[path]; d != nil && d.text != nil {
+		job.doc, job.version, job.text = d.id, d.version, d.text
+	}
+	return job
 }
 
 var diagnosticSerial atomic.Uint64
@@ -56,7 +154,10 @@ func (l *lsp) rangeDiagnostics(path string, start, end lspPosition) []json.RawMe
 	defer l.mu.Unlock()
 	out := []json.RawMessage{}
 	if k := l.diags[path]; k != nil {
-		for _, raw := range k.raw {
+		for i, raw := range k.raw {
+			if k.ofExtra(i) {
+				continue // a server beside the language's own gets its own (extras.go)
+			}
 			var x struct {
 				Range lspRange `json:"range"`
 			}
@@ -80,7 +181,9 @@ func (l *lsp) diagnosticsByID(path string, ids []string) []json.RawMessage {
 	for _, id := range ids {
 		for i, have := range k.ids {
 			if have == id {
-				out = append(out, k.raw[i])
+				if !k.ofExtra(i) {
+					out = append(out, k.raw[i])
+				}
 				break
 			}
 		}
@@ -246,45 +349,51 @@ type diagnosticsJob struct {
 // file-diagnostics; v1 diagnostics otherwise go to the open document at once). It reports whether
 // the file-diagnostics path took them.
 func (l *lsp) keepFileDiagnostics(s *server, path string, raw []json.RawMessage) (*keptDiagnostics, bool) {
-	kept := keepDiagnostics(raw)
 	l.mu.Lock()
-	l.diags[path] = kept
+	kept := l.keepPartLocked(s, path, raw)
 	if !l.has(flintext.FeatureFileDiagnostics) {
 		l.mu.Unlock()
 		return kept, false
 	}
-	if l.diagOwner == nil {
-		l.diagOwner = map[string]*server{}
-	}
-	l.diagOwner[path] = s
-	job := diagnosticsJob{server: s, path: path, kept: kept}
-	if d := l.byPath[path]; d != nil && d.text != nil {
-		job.doc, job.version, job.text = d.id, d.version, d.text
-	}
+	job := l.jobLocked(s, path, kept)
 	l.mu.Unlock()
 	l.queueDiagnostics(job)
 	return kept, true
 }
 
-// dropDiagnostics empties the sets of a server that stopped, unless another published since
-func (l *lsp) dropDiagnostics(s *server) {
-	if !l.has(flintext.FeatureFileDiagnostics) {
-		return
-	}
+// dropDiagnostics takes a server that stopped out of the files' sets: a file only it reported on
+// is emptied, one that others report on too keeps theirs
+func (l *lsp) dropDiagnostics(s *server) { l.dropPart(s, "") }
+
+// dropPart takes a server's diagnostics out of a file's set, or with no path out of every file's
+func (l *lsp) dropPart(s *server, only string) {
 	l.mu.Lock()
 	if l.stopping {
 		l.mu.Unlock()
 		return
 	}
-	var paths []string
-	for path, owner := range l.diagOwner {
-		if owner == s {
-			paths = append(paths, path)
+	var jobs []diagnosticsJob
+	for path, parts := range l.diagParts {
+		if _, ok := parts[s]; !ok || (only != "" && path != only) {
+			continue
 		}
+		delete(parts, s)
+		if len(parts) == 0 {
+			delete(l.diagParts, path)
+			delete(l.diags, path)
+			jobs = append(jobs, diagnosticsJob{server: s, path: path, clear: true})
+			continue
+		}
+		kept := mergeDiagnostics(parts)
+		l.diags[path] = kept
+		jobs = append(jobs, l.jobLocked(s, path, kept))
 	}
 	l.mu.Unlock()
-	for _, path := range paths {
-		l.queueDiagnostics(diagnosticsJob{server: s, path: path, clear: true})
+	if !l.has(flintext.FeatureFileDiagnostics) {
+		return
+	}
+	for _, job := range jobs {
+		l.queueDiagnostics(job)
 	}
 }
 
@@ -318,11 +427,7 @@ func (l *lsp) sendDiagnostics() {
 func (l *lsp) sendDiagnosticsJob(job diagnosticsJob) {
 	if job.clear {
 		l.mu.Lock()
-		current := l.diagOwner[job.path] == job.server && !l.stopping
-		if current {
-			delete(l.diagOwner, job.path)
-			delete(l.diags, job.path)
-		}
+		current := l.diags[job.path] == nil && !l.stopping // nothing was published for it since
 		l.mu.Unlock()
 		if current {
 			if err := l.ext.FileDiagnostics(flintext.Target{Path: job.path}, flintext.OnDisk, nil); err != nil {
@@ -391,6 +496,10 @@ func (l *lsp) schedulePull(d *document, s *server) {
 
 // repull asks again for every open document of the server (workspace/diagnostic/refresh)
 func (l *lsp) repull(s *server) {
+	if s.extra {
+		s.repullExtra()
+		return
+	}
 	l.mu.Lock()
 	var docs []*document
 	for _, d := range l.docs {
@@ -456,13 +565,8 @@ func (l *lsp) pull(d *document, s *server) {
 	}
 	l.pullMu.Unlock()
 	if report.Kind == "full" {
-		kept := keepDiagnostics(report.Items)
 		l.mu.Lock()
-		l.diags[q.path] = kept
-		if l.diagOwner == nil {
-			l.diagOwner = map[string]*server{}
-		}
-		l.diagOwner[q.path] = s
+		kept := l.keepPartLocked(s, q.path, report.Items)
 		l.mu.Unlock()
 		l.queueDiagnostics(diagnosticsJob{server: s, path: q.path, kept: kept, doc: q.id, version: q.version, text: q.text})
 	}

@@ -8,8 +8,16 @@ package main
 // server's own documentation. Every program here is on extension.ini's run list
 // (TestRunListNamesEveryServer). A registry server with no command here stays "unsupported".
 //
-// flint runs one server per language, so installing a linter's server (oxlint, biome, eslint,
-// rubocop, tflint, harper-ls) for a language replaces that language's main server.
+// A language has one server of its own. besideServers are the ones that only lint, spell-check or
+// format: the page installs them into lsp.ini's [extra], where they run beside the language's own
+// server and add their problems and fixes (extras.go). The others replace it.
+var besideServers = map[string]bool{
+	"oxlint": true, "biome": true, "vscode-eslint-language-server": true, "quick-lint-js": true,
+	"rubocop": true, "tflint": true, "golangci-lint-langserver": true, "harper-ls": true,
+	"codebook-lsp": true, "ast-grep": true, "snyk": true, "spectral-language-server": true,
+	"stylua": true,
+}
+
 var catalogCommands = map[string][]string{
 	"ast-grep":                      {"ast-grep", "lsp"},
 	"bacon-ls":                      {"bacon-ls"},

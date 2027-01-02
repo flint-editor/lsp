@@ -184,5 +184,5 @@ func (l *lsp) catalogMeta(name string) (rowMeta, bool) {
 			}
 		}
 	}
-	return rowMeta{langs: langs, argv: argv, program: prog, pkgName: p.Name}, true
+	return rowMeta{langs: langs, argv: argv, program: prog, pkgName: p.Name, extra: besideServers[prog]}, true
 }

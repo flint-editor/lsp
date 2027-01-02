@@ -137,10 +137,17 @@ func readConfig(path string) (map[string][]string, error) {
 			return nil, fmt.Errorf("lsp.ini line %d: %s", n+1, message)
 		}
 		if strings.HasPrefix(line, "[") {
+			if line == "[extra]" {
+				section = "extra" // the servers beside a language's own: readExtras (extras.go)
+				continue
+			}
 			if line != "[servers]" {
 				return fail("expected [servers]")
 			}
 			section = "servers"
+			continue
+		}
+		if section == "extra" {
 			continue
 		}
 		key, value, found := strings.Cut(line, "=")
@@ -301,8 +308,8 @@ func (l *lsp) reloadSettings() error {
 	l.settings = cfg
 	l.configGeneration++
 	var ready []*server
-	for _, s := range l.servers {
-		if s != nil && s.ready.Load() {
+	for _, s := range l.everyServerLocked() {
+		if s.ready.Load() {
 			ready = append(ready, s)
 		}
 	}

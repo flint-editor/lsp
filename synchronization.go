@@ -285,6 +285,7 @@ func (l *lsp) fetchDocument(d *document) {
 			if s != nil && s.ready.Load() {
 				l.synchronizeDeltaLocked(d, s, nil, -1)
 			}
+			l.syncExtrasLocked(d)
 			d.syncMu.Unlock()
 			l.awaitServer(d, s)
 			return
@@ -353,6 +354,7 @@ func (l *lsp) documentEvent(ev flintext.Event) {
 			}
 			closeServer.writeContextGuard(context.Background(), map[string]any{"jsonrpc": "2.0", "method": "textDocument/didClose", "params": map[string]any{"textDocument": map[string]any{"uri": fileURI(d.path)}}}, guard)
 		}
+		l.closeExtras(d)
 		d.syncMu.Unlock()
 		return
 	case "edits":
@@ -397,6 +399,7 @@ func (l *lsp) documentEvent(ev flintext.Event) {
 		needFetch = true
 	case "saved":
 		d.pendingSave = true
+		d.extraSave = true
 		if version > d.saveVersion {
 			d.saveVersion = version
 		}
@@ -411,6 +414,9 @@ func (l *lsp) documentEvent(ev flintext.Event) {
 	l.mu.Unlock()
 	if !needFetch && s != nil {
 		l.synchronizeDeltaLocked(d, s, changes, baseVersion)
+	}
+	if !needFetch {
+		l.syncExtrasLocked(d)
 	}
 	d.syncMu.Unlock()
 	if needFetch {

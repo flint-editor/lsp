@@ -296,10 +296,17 @@ func (l *lsp) serverRows() []serverRow {
 	}
 	frows, fmetas := foundRows(config, inUse, l.ignoredPrograms(), exec.LookPath)
 	rows, metas = append(rows, frows...), append(metas, fmetas...)
+	xrows, xmetas := l.extraRows()
+	rows, metas = append(rows, xrows...), append(metas, xmetas...)
 	uniqueIDs(rows)
 	byID := map[string]rowMeta{}
 	for i := range rows {
 		l.describe(&rows[i], metas[i])
+		if metas[i].extra {
+			// (the page has no column for it: the source says how the row differs)
+			row := &rows[i]
+			row.source = strings.TrimPrefix(row.source+" · beside the language's server", " · ")
+		}
 		byID[rows[i].id] = metas[i]
 	}
 	l.rowsMu.Lock()
