@@ -71,7 +71,8 @@ func readmeAlternatives(t *testing.T) []string {
 }
 
 // The sandbox starts only what the run list names: every default server and every alternative the
-// README offers for lsp.ini must be on it, and it names nothing else.
+// README offers for lsp.ini must be on it, so must every server the catalog can install
+// (servers_commands.go), and it names nothing else.
 func TestRunListNamesEveryServer(t *testing.T) {
 	runs := manifestRuns(t)
 	known := map[string]bool{}
@@ -85,6 +86,12 @@ func TestRunListNamesEveryServer(t *testing.T) {
 		known[program] = true
 		if !runs[program] {
 			t.Errorf("the README's alternative %s is not in the run list", program)
+		}
+	}
+	for program := range catalogCommands {
+		known[program] = true
+		if !runs[program] {
+			t.Errorf("the catalog's server %s is not in the run list", program)
 		}
 	}
 	for _, program := range helpers {

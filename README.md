@@ -263,8 +263,10 @@ Go = gopls -remote=auto
 
 Use `off` to disable a server, such as `Rust = off`. Commands must contain an executable, and
 flint's sandbox starts only the programs the manifest's `run` list names: the servers and
-alternatives in the table above. Any other program shows "not allowed to start" in the status
-bar; open an issue to have it added.
+alternatives in the table above, and the other servers mason-registry has for these languages
+(`servers_commands.go`, which also holds the arguments each is started with; the Language Servers
+page installs them). Any other program shows "not allowed to start" in the status bar; open an
+issue to have it added.
 For arguments or paths containing spaces, use a JSON string array:
 
 ```ini

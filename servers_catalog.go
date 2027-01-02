@@ -30,6 +30,9 @@ func allowedPrograms() map[string]bool {
 			out[baseName(argv[0])] = true
 		}
 	}
+	for prog := range catalogCommands {
+		out[prog] = true
+	}
 	return out
 }
 
@@ -94,7 +97,7 @@ func buildCatalog(state string, pkgs []masonPackage, inUse map[string]bool) []ca
 		case inUse[prog]:
 			e.state = "installed"
 		case !ok:
-			e.state, e.note = "unsupported", "flint would not let the extension start "+prog
+			e.state, e.note = "unsupported", "flint does not know how to start "+prog+" yet"
 		default:
 			if _, err := planInstall(state, p, prog); err != nil {
 				e.state, e.note = "unsupported", err.Error()
@@ -168,6 +171,9 @@ func (l *lsp) catalogMeta(name string) (rowMeta, bool) {
 		return rowMeta{}, false
 	}
 	argv := []string{prog}
+	if cmd := catalogCommands[prog]; len(cmd) > 0 {
+		argv = cmd
+	}
 	for _, lang := range langs {
 		if d := servers[lang]; len(d) > 0 && baseName(d[0]) == prog {
 			argv = d
